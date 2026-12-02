@@ -5,7 +5,9 @@ This agent has the tools to add events and get events from your calendar.
 
 This agent has been tested on an NVIDIA RTX 3070.
 
-Before use, ensure user system has the following: 
+The agent can be used on a machine other than the host machine.
+
+Before use, ensure host system has the following: 
 1. Python 3.11+
 2. Ollama
 3. qwen3.5:4b model (`ollama pull qwen3.5:4b`)
@@ -20,7 +22,14 @@ Before use, ensure user system has the following:
     run `pip install requests icalendar`
 4. Get outlook calendar's ICS link and feed it to the agent:
     `$env:OUTLOOK_ICS_URL = "paste-your-ics-link-here"`. Repeat this in every new terminal on use.
-5. Ensure ollama is running before use and run `python main.py`
+5. For remote use:
+    On HOST machine:
+    1. run `ipconfig` to get desttop IPv4 address
+
+    On REMOTE machine: 
+    1. run `OUTLOOK_ICS_URL="your-ics-link"`
+    2. run `export QWEN_API_URL = "http://<desktop-IPv4>:11434/api/chat"`
+6. Ensure ollama is running before use and run `python main.py`
 
 ## Adding an Event
 To add an event to your calendar, the agent utilises the add_event tool

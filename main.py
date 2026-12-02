@@ -6,8 +6,8 @@ from datetime import datetime
 from icalendar import Calendar, Event
 import uuid
 
-
-url = "http://localhost:11434/api/chat"
+local_url = "http://localhost:11434/api/chat"
+url = os.environ.get("QWEN_API_URL", local_url)
 ics_url = os.environ["OUTLOOK_ICS_URL"]
 
 #tool
