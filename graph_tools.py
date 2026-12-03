@@ -1,0 +1,149 @@
+import requests
+from auth import get_token
+from datetime import datetime
+
+def fetch_ics_events(start_date, end_date):
+    token = get_token()
+    headers = {"Authorization": f"Bearer {token}", "Prefer": 'outlook.timezone="Singapore Standard Time"'}
+    response = requests.get("https://graph.microsoft.com/v1.0/me/calendarView", params={"startDateTime": start_date, "endDateTime": end_date}, headers=headers)
+    found = []
+    if response.status_code != 200:
+        return None
+    cal = response.json()
+    
+    for event in cal["value"]:
+        start = event["start"]["dateTime"]
+        if event["isAllDay"]:
+            time_str = "All day"
+        else:
+            time_str = start[11:16]  # Extract HH:MM from the datetime string
+        found.append(f"{event['subject']} at {time_str}")
+    return found
+
+def add_event(title, event_date, start, end, venue=None):
+    # 1. Turn the text into real datetimes
+    start_dt = datetime.strptime(f"{event_date} {start}", "%d/%m/%Y %H:%M")
+    end_dt = datetime.strptime(f"{event_date} {end}", "%d/%m/%Y %H:%M")
+    if end_dt <= start_dt:
+        return "Error: End time cannot be earlier than start time."
+    # ISO strings for Microsoft Graph API
+    start_iso = start_dt.strftime("%Y-%m-%dT%H:%M:%S")
+    end_iso = end_dt.strftime("%Y-%m-%dT%H:%M:%S")
+    # 2. Check for clashed events on the same day
+    check = fetch_ics_events(start_iso + "+08:00", end_iso + "+08:00")
+    if check is None:
+        print("Error fetching events. Proceeding to add the event without conflict check.")
+    elif len(check) == 0:
+        print("No clashed events found.")
+    else:
+        print(f"Event '{title}' conflicts with {check}.")
+        if input("Proceed with adding the event? (y/n): ").strip().lower() != "y":
+            return f"User has cancelled the event creation due to clash with {', '.join(check)}."
+        else:
+            print("Proceeding to add the event despite the conflict.")
+
+    # 3. Build the event as a dictionary
+    event_data = {
+        "subject": title,
+        "start": {
+            "dateTime": start_iso,
+            "timeZone": "Singapore Standard Time"
+        },
+        "end": {
+            "dateTime": end_iso,
+            "timeZone": "Singapore Standard Time"
+        }
+    }
+    if venue is not None:
+        event_data["location"] = {"displayName": venue}
+
+    # 4. Double check before actual write
+    print(f"Check the following\nAdding event: {event_data}")
+    answer = input("Proceed? (y/n): ").strip().lower()
+    if answer not in ["y", "n"]:
+        return "Invalid input. Event creation cancelled." 
+    elif answer == "n":
+        return "Event creation cancelled."
+    else: 
+        # 5. Send the event to Microsoft Graph
+        token = get_token()
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        response = requests.post("https://graph.microsoft.com/v1.0/me/events", json=event_data, headers=headers)
+        if response.status_code == 201:
+            return f"Event '{title}' created successfully on {event_date} from {start} to {end}."
+        else:
+            return f"Error creating event: {response.text}"
+
+
+def get_events(query_date):
+    target = datetime.strptime(query_date, "%d/%m/%Y").date()
+
+    token = get_token()
+    headers = {"Authorization": f"Bearer {token}", "Prefer": 'outlook.timezone="Singapore Standard Time"'}
+    response = requests.get("https://graph.microsoft.com/v1.0/me/calendarView", params={"startDateTime": f"{target}T00:00:00+08:00", "endDateTime": f"{target}T23:59:59+08:00"}, headers=headers)
+    if response.status_code != 200:
+        return f"Error fetching events: {response.text}"
+    cal = response.json()  # Assuming the response is in JSON format
+
+    found = []
+
+    for event in cal["value"]:
+        start = event["start"]["dateTime"]
+        if event["isAllDay"]:
+            time_str = "All day"
+        else:
+            time_str = start[11:16]  # Extract HH:MM from the datetime string
+        found.append(f"{event['subject']} at {time_str}")
+    if len(found) == 0:
+        return f"No events found for {query_date}."
+    return "\n".join(found)
+
+
+tools = [
+    {
+        "type": "function",
+        "function": { 
+            "name": "add_event",
+            "description": "Add a new event to the calendar.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                   "title": {"type": "string", "description": "The title of the event."},
+                   "event_date": {"type": "string", "description": "The date of the event in DD/MM/YYYY format."},
+                   "start": {"type": "string", "description": "The start time of the event in 24-hour format (HH:MM)."},
+                   "end": {"type": "string", "description": "The end time of the event in 24-hour format (HH:MM)."},
+                   "venue": {"type": "string", "description": "The venue of the event (optional)."}
+                },
+                "required": ["title", "event_date", "start", "end"]
+            }
+        }
+    },
+    
+   
+    {
+        "type": "function",
+        "function": {
+            "name": "get_events",
+            "description": "Get events for a specific date.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query_date": {"type": "string", "description": "The date to check, in DD/MM/YYYY format."}
+                },
+                "required": ["query_date"]
+            }
+        }
+    }
+    
+]
+
+def run_tool(name, args):
+    try:
+        if name == "add_event":
+            return add_event(**args)
+        elif name == "get_events":
+            return get_events(**args)
+        else:
+            return f"Tool '{name}' not found."
+    except Exception as e:
+        return f"Error running tool '{name}': {str(e)}"
