@@ -1,12 +1,13 @@
 import msal
 import os
 
-CLIENT_ID = os.environ["GRAPH_CLIENT_ID"]
+
 SCOPES = ["Calendars.ReadWrite"]
 AUTHORITY = "https://login.microsoftonline.com/consumers"
 CACHE_FILE = "token_cache.json"
 
 def get_token():
+    CLIENT_ID = os.environ["GRAPH_CLIENT_ID"]
     cache = msal.SerializableTokenCache()
     if os.path.exists(CACHE_FILE):
         with open(CACHE_FILE, "r") as f:

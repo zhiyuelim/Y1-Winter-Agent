@@ -1,13 +1,14 @@
 import requests
 import os
-import msal
 import dotenv
+import sys
 from datetime import date
 from datetime import datetime
 
 dotenv.load_dotenv()
 
-from graph_tools import run_tool, tools
+from checks import run_checks, MODEL
+from tools_graph import run_tool, tools
 
 
 local_url = "http://localhost:11434/api/chat"
@@ -17,9 +18,10 @@ now = datetime.now().strftime("%H:%M:%S")
 today = date.today().strftime("%d/%m/%Y" + " " + now)
 
 messages = [
-    {"role": "system", "content": "You are a helpful assistant that can manage a calendar. You can add events to the calendar using the 'add_event' tool. Today is " + day + ", " + today + ". You can check from the ICS calendar if there are any events on that day using the 'get_events' tool."}
+    {"role": "system", "content": "You are a helpful assistant that can manage a calendar. You can add events to the calendar using the 'add_event' tool. Today is " + day + ", " + today + ". You can check from the Outlook calendar if there are any events on that day using the 'get_events' tool."}
 ]
-
+if not run_checks(url):
+    sys.exit(1)
 while True: 
     user_input = input("User: ").strip()
 
@@ -27,16 +29,25 @@ while True:
         break
 
     messages.append({"role": "user", "content": user_input})
+    reply_message = None
 
     for step in range(10):  # Limit the number of steps to prevent infinite loops
         body = {
-            "model": "qwen3.5:4b",
+            "model": MODEL,
             "messages": messages,
             "tools": tools,
             "stream": False
         }
-
-        response = requests.post(url, json=body)
+        try: 
+            response = requests.post(url, json=body, timeout = (5, 120))    
+        except requests.exceptions.RequestException:
+            print(f"Error connecting to Ollama API at {url}. Please check the provided URL and your network connection.")
+            reply_message = None
+            break
+        if response.status_code != 200:
+            print(f"Error: Ollama API returned status code {response.json()['error']}. Please check the provided URL and your network connection.")
+            reply_message = None
+            break
         data = response.json()
         reply_message = data["message"]
         messages.append(reply_message)
@@ -54,8 +65,8 @@ while True:
             result = run_tool(name, args)
 
             messages.append({"role": "tool", "tool_name": name, "content": str(result)})
+    if reply_message is not None:
+        if "tool_calls" in reply_message:
+            print("[stopped: hit the step limit]")
 
-    if "tool_calls" in reply_message:
-        print("[stopped: hit the step limit]")
-
-    print("Agent: " + reply_message["content"])
+        print("Agent: " + reply_message["content"])
