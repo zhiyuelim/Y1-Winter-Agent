@@ -40,11 +40,10 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
 2. Activate the Virtual Environment:
     run `.venv\Scripts\Activate.ps1`
 3. Install dependencies:
-    run `pip install requests msal`
-4. Feed the agent your Client ID:
-    `setx GRAPH_CLIENT_ID "your-client-id"`. 
-    - The client ID is the one copied during Microsoft App Registration
-    - Restart the terminal / VS Code afterwards
+    run `pip install requests msal python-dotenv`
+4. Provide the agent your client ID (from the app registration step above):
+    run `Copy-Item .env.example .env` and input the required values
+
 
 ## Setup for use on Remote Machine
 ### On HOST machine:
@@ -58,15 +57,15 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
 - Mac OS:
     1. run `python3 -m venv .venv`
     2. run `source .venv/bin/activate`
-    3. run `pip install requests msal`
-    4. run `export GRAPH_CLIENT_ID="your-client-id"`
-    5. run `export QWEN_API_URL="http://<host-IP>:11434/api/chat"`
+    3. run `pip install requests msal python-dotenv`
+    4. run `cp .env.example .env` and input the required credentials
+        - Uncomment QWEN_API_URL in .env before proceeding and replace <host-IP> with the host machine's IP
 - Windows:
     1. run `python -m venv .venv`
     2. run `.venv\Scripts\Activate.ps1`
-    3. run `pip install requests msal`
-    4. run `$env:GRAPH_CLIENT_ID = "your-client-id"`
-    5. run `$env:QWEN_API_URL = "http://<host-IP>:11434/api/chat"`
+    3. run `pip install requests msal python-dotenv`
+    4. run `Copy-Item .env.example .env` and input the required credentials
+        - Uncomment QWEN_API_URL in .env before proceeding and replace <host-IP> with the host machine's IP
 
 ## Running the programme
 - On the FIRST run on each machine, the program prints a code and the microsoft.com/devicelogin link; sign in once, and later runs are silent
@@ -105,6 +104,7 @@ On success, the agent will read back all the active events on the date of intere
 3. Use of exact dates is more reliable than relative ones like "next Monday"
 4. Use remote access only on the SAME HOME NETWORK, NEVER port-forward 11434. Use Tailscale as safe method
 5. token_cache.json gives access to the user's calendar. It's excluded by .gitignore; never share or commit it.
+6. Always ensure that your personal information (e.g. client ID) are stored in .env and that .env is excluded using .gitignore
 
 ## Ending the Session
 Should user want to end the session, simply type "stop" and enter

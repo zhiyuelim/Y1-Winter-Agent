@@ -1,15 +1,17 @@
 import requests
 import os
 import msal
-
+import dotenv
 from datetime import date
 from datetime import datetime
 
+dotenv.load_dotenv()
+
 from graph_tools import run_tool, tools
+
 
 local_url = "http://localhost:11434/api/chat"
 url = os.environ.get("QWEN_API_URL", local_url)
-
 day = date.today().strftime("%A")
 now = datetime.now().strftime("%H:%M:%S")
 today = date.today().strftime("%d/%m/%Y" + " " + now)
