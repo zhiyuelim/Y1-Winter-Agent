@@ -1,21 +1,29 @@
 # Year 1 Winter Agent Project
 
 ## Agent and System Specifications
-This agent has the tools to both read and write directly from and to your outlook calendar
+This agent has the tools to both read and write directly from and to the user's outlook calendar
 
 This agent has been tested on an NVIDIA RTX 3070.
 
-The agent can be used on a machine other than the host machine.
+The agent can be used on a machine other than the host machine on the same network.
 
 Ensure HOST system has the following: 
 1. Python 3.11+
+    - Install from python.org/downloads/ any version from 3.11 onwards
 2. Ollama
-3. qwen3.5:4b model (`ollama pull qwen3.5:4b`)
+    - Install Ollama from Ollama's own website: ollama.com
+3. qwen3.5:4b model 
+    - run `ollama pull qwen3.5:4b`
 4. NVIDIA GPU
+5. OpenSSH Server
+    - Go to Settings -> System -> Optional Features -> Search for OpenSSH Server and Install
+    - run in PowerShell as Administrator:
+        - run `Start-Service sshd`
+        - run `Set-Service -Name sshd -StartupType Automatic`
+        - Check for firewall rules by running `Get-NetFirewallRule -Name *OpenSSH-Server*` and ensure that the rule Enabled is listed as True
 
-Ensure the REMOTE machine has the following: 
-1. Python 3.11+
-2. Git
+Ensure REMOTE system has the following:
+1. OpenSSH Client (built into macOS and Windows 10/11)
 
 Ensure Microsoft app registration is done before proceeding with setting up the agent (One-Time Procedure)
 
@@ -29,12 +37,12 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
     - Keep this somewhere for easy access down the road
 5. Under Authentication, set Allow public client flows to Yes → Save.
 
-## Getting the Code
+## Getting the Code (for HOST machine)
 1. Get the code:
     run `git clone <repo_URL>`
     run `cd Y1-Winter-Agent`
 
-## Setup for use on Host Machine
+## Setup for use on HOST Machine
 1. Create a virtual environment:
     run `python -m venv .venv`
 2. Activate the Virtual Environment:
@@ -43,37 +51,72 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
     run `pip install requests msal python-dotenv`
 4. Provide the agent your client ID (from the app registration step above):
     run `Copy-Item .env.example .env` and input the required values
-
+5. Run the Agent:
+    run `python main.py`
 
 ## Setup for use on Remote Machine
 ### On HOST machine:
-1. Ensure Ollama is allowed through Windows Firewall on Private Networks
-2. run `setx OLLAMA_HOST 0.0.0.0`, fully quit Ollama and reopen
-3. get the required IP addresses with `ipconfig`
+1. get the required IP addresses with `ipconfig`
     - If using tailscale, 100.x.x.x
     - Else, IPv4 Address
+2. run `whoami` to get login name 
+    - Take down the part after the backslash 
+    - This will be used later on for access on remote machine
+3. Only proceed with this step once setup is done on Terminal of respective remote machines and before running the agent
+    On the HOST Machine's Administrator PowerShell:
+    1.  run `Add-Content -Path "C:\ProgramData\ssh\administrators_authorized_keys" -Value "<user-public-key from-previous-step-here>"` 
+        - If on a standard account instead, replace the file path with `C:\Users\<user>\.ssh\authorized_keys` and use this path for steps 1 and 3
+    2. run `icacls.exe "C:\ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"` 
+        - This locks the permissions, else SSH will ignore the file 
+    3. run `Get-Content "C:\ProgramData\ssh\administrators_authorized_keys"` and ensure that the public key from the remote machine is printed once
+    4. Before proceeding from this point, run `ssh <user-login-name-here>@<desktop-IP>` and ensure that there is no password required other than any keyphrase set earlier on
+    5. run `notepad C:\ProgramData\ssh\sshd_config`
+    6. Find #PasswordAuthentication yes and change it to PasswordAuthentication no
+        - Save using Ctrl+S and close the Notepad
+    7. In the PowerShell, run `Restart-Service sshd`
 
 ### On REMOTE machine: 
-- Mac OS:
-    1. run `python3 -m venv .venv`
-    2. run `source .venv/bin/activate`
-    3. run `pip install requests msal python-dotenv`
-    4. run `cp .env.example .env` and input the required credentials
-        - Uncomment QWEN_API_URL in .env before proceeding and replace <host-IP> with the host machine's IP
-- Windows:
-    1. run `python -m venv .venv`
-    2. run `.venv\Scripts\Activate.ps1`
-    3. run `pip install requests msal python-dotenv`
-    4. run `Copy-Item .env.example .env` and input the required credentials
-        - Uncomment QWEN_API_URL in .env before proceeding and replace <host-IP> with the host machine's IP
+- Mac Users 
+    - On Mac's terminal:
+        1. run `ssh <user-login-name-here>@<desktop-IP>`
+            - For first time use, the terminal will ask for yes/no. Enter yes to record the desktop's identity for protection against any unexpected changes down the line
+        2. Enter Windows Password
+            - Depending on user's account type enter the following:
+                1. Microsoft Account: Microsoft Account Password
+                2. Local Account: Local Account's Password
+                3. Local Account with no password: Set a password first or skip straight to step 3
+            - After providing password, terminal will switch to the desktop's prompt, to exit enter `exit`
+        3. Switch to SSH keys (on the Mac's prompt):
+            1. run `ssh-keygen -t ed25519`
+            2. run `cat ~/.ssh/id_ed25519.pub`
+                - This shows the public key. Copy the key.
+    - Running the Agent on the Mac:
+        1. run `ssh <user-login-name-here>@<desktop-IP>`
+        2. run `cd <path-where-code-is-saved-on-the-desktop>`
+        3. run `.venv\Scripts\python.exe main.py`
+
+- Windows Users 
+    - On Windows' command prompt:
+        1. run `ssh <user-login-name-here>@<desktop-IP>`
+            - For first time use, the terminal will ask for yes/no. Enter yes to record the desktop's identity for protection against any unexpected changes down the line
+        2. Enter Windows Password
+            - Depending on user's account type enter the following:
+                1. Microsoft Account: Microsoft Account Password
+                2. Local Account: Local Account's Password
+                3. Local Account with no password: Set a password first or skip straight to step 3
+            - After providing password, terminal will switch to the desktop's prompt, to exit enter `exit`
+        3. Switch to SSH keys (on the remote machine's prompt):
+            1. run `ssh-keygen -t ed25519`
+            2. run `type %USERPROFILE%\.ssh\id_ed25519.pub`
+                - This shows the public key. Copy the key.
+    - Running the Agent on Windows:
+        1. run `ssh <user-login-name-here>@<desktop-IP>`
+        2. run `cd <path-where-code-is-saved-on-the-desktop>`
+        3. run `.venv\Scripts\python.exe main.py`
 
 ## Running the programme
-- On the FIRST run on each machine, the program prints a code and the microsoft.com/devicelogin link; sign in once, and later runs are silent
-- Ensure ollama is running on HOST machine before use and run 
-### On Mac/Linux: 
-run `python3 main.py`
-### On Windows: 
-run `python main.py`
+- On the FIRST run on the host machine, the program prints a code and the microsoft.com/devicelogin link; sign in once, and later runs are silent
+- Ensure ollama is running on HOST machine before use
 
 ## Adding an Event
 To add an event to the user's calendar, the agent utilises the add_event tool
@@ -102,9 +145,10 @@ On success, the agent will read back all the active events on the date of intere
 1. The Agent may assume and invent details the user did not give (e.g. start time), user should check the details before providing any confirmation
 2. While the agent is able to understand relative dates, there is associated unreliability so do double check before adding events
 3. Use of exact dates is more reliable than relative ones like "next Monday"
-4. Use remote access only on the SAME HOME NETWORK, NEVER port-forward 11434. Use Tailscale as safe method
+4. Use remote access only on the SAME HOME NETWORK, NEVER port-forward 22. Use Tailscale as safe method
 5. token_cache.json gives access to the user's calendar. It's excluded by .gitignore; never share or commit it.
-6. Always ensure that your personal information (e.g. client ID) are stored in .env and that .env is excluded using .gitignore
+6. Always ensure that personal information (e.g. client ID) are stored in .env and that .env is excluded using .gitignore
 
 ## Ending the Session
 Should user want to end the session, simply type "stop" and enter
+If on a remote machine type "exit" and enter as well
