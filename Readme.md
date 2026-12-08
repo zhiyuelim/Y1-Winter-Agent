@@ -5,17 +5,15 @@ This agent has the tools to both read and write directly from and to the user's 
 
 This agent has been tested on an NVIDIA RTX 3070.
 
-The agent can be used on a machine other than the host machine on the same network.
+The agent can be used on a machine other than the host machine on the same network or via Tailscale.
 
 Ensure HOST system has the following: 
-1. Python 3.11+
-    - Install from python.org/downloads/ any version from 3.11 onwards
-2. Ollama
+1. Ollama
     - Install Ollama from Ollama's own website: ollama.com
-3. qwen3.5:4b model 
+2. qwen3.5:4b model 
     - run `ollama pull qwen3.5:4b`
-4. NVIDIA GPU
-5. OpenSSH Server
+3. NVIDIA GPU
+4. OpenSSH Server
     - Go to Settings -> System -> Optional Features -> Search for OpenSSH Server and Install
     - run in PowerShell as Administrator:
         - run `Start-Service sshd`
@@ -37,36 +35,35 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
     - Keep this somewhere for easy access down the road
 5. Under Authentication, set Allow public client flows to Yes → Save.
 
-## Getting the Code (for HOST machine)
+## Guide for setting up the *HOST* Machine
+*Steps 1 to 3 should be completed regardless of which machine user plans to run the agent on*
 1. Get the code:
-    run `git clone <repo_URL>`
-    run `cd Y1-Winter-Agent`
+    - run `git clone <repo_URL>`
+    - run `cd Y1-Winter-Agent`
+2. Install uv: 
+    - run `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+    - restart the terminal after this step else setup will fail
+3. Provide the agent your client ID (from the app registration step above): 
+    - run `Copy-Item .env.example .env`
+    - input the required values (graph-client-id)
+4. If planning to run the agent on HOST machine:
+    - run `uv run main.py`
 
-## Setup for use on HOST Machine
-1. Create a virtual environment:
-    run `python -m venv .venv`
-2. Activate the Virtual Environment:
-    run `.venv\Scripts\Activate.ps1`
-3. Install dependencies:
-    run `pip install requests msal python-dotenv`
-4. Provide the agent your client ID (from the app registration step above):
-    run `Copy-Item .env.example .env` and input the required values
-5. Run the Agent:
-    run `python main.py`
-
-## Setup for use on Remote Machine
-### On HOST machine:
+## Guide for use on *REMOTE* Machine
+### On *HOST* machine:
 1. get the required IP addresses with `ipconfig`
     - If using tailscale, 100.x.x.x
     - Else, IPv4 Address
-2. run `whoami` to get login name 
+2. Get the login name:
+    run `whoami`
     - Take down the part after the backslash 
     - This will be used later on for access on remote machine
 3. Only proceed with this step once setup is done on Terminal of respective remote machines and before running the agent
-    On the HOST Machine's Administrator PowerShell:
+    On the *HOST* Machine's Administrator PowerShell:
     1.  run `Add-Content -Path "C:\ProgramData\ssh\administrators_authorized_keys" -Value "<user-public-key from-previous-step-here>"` 
         - If on a standard account instead, replace the file path with `C:\Users\<user>\.ssh\authorized_keys` and use this path for steps 1 and 3
-    2. run `icacls.exe "C:\ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"` 
+    2. For Administrator accounts (*standard accounts skip this step*):
+        - run `icacls.exe "C:\ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"` 
         - This locks the permissions, else SSH will ignore the file 
     3. run `Get-Content "C:\ProgramData\ssh\administrators_authorized_keys"` and ensure that the public key from the remote machine is printed once
     4. Before proceeding from this point, run `ssh <user-login-name-here>@<desktop-IP>` and ensure that there is no password required other than any keyphrase set earlier on
@@ -75,9 +72,9 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
         - Save using Ctrl+S and close the Notepad
     7. In the PowerShell, run `Restart-Service sshd`
 
-### On REMOTE machine: 
-- Mac Users 
-    - On Mac's terminal:
+### On *REMOTE* machine: 
+- *Mac* Users 
+    - On *Mac's* terminal:
         1. run `ssh <user-login-name-here>@<desktop-IP>`
             - For first time use, the terminal will ask for yes/no. Enter yes to record the desktop's identity for protection against any unexpected changes down the line
         2. Enter Windows Password
@@ -90,13 +87,13 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
             1. run `ssh-keygen -t ed25519`
             2. run `cat ~/.ssh/id_ed25519.pub`
                 - This shows the public key. Copy the key.
-    - Running the Agent on the Mac:
+    - Running the Agent on the *Mac*:
         1. run `ssh <user-login-name-here>@<desktop-IP>`
         2. run `cd <path-where-code-is-saved-on-the-desktop>`
-        3. run `.venv\Scripts\python.exe main.py`
+        3. run `uv run main.py`
 
-- Windows Users 
-    - On Windows' command prompt:
+- *Windows* Users 
+    - On *Windows'* command prompt:
         1. run `ssh <user-login-name-here>@<desktop-IP>`
             - For first time use, the terminal will ask for yes/no. Enter yes to record the desktop's identity for protection against any unexpected changes down the line
         2. Enter Windows Password
@@ -109,10 +106,10 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
             1. run `ssh-keygen -t ed25519`
             2. run `type %USERPROFILE%\.ssh\id_ed25519.pub`
                 - This shows the public key. Copy the key.
-    - Running the Agent on Windows:
+    - Running the Agent on *Windows*:
         1. run `ssh <user-login-name-here>@<desktop-IP>`
         2. run `cd <path-where-code-is-saved-on-the-desktop>`
-        3. run `.venv\Scripts\python.exe main.py`
+        3. run `uv run main.py`
 
 ## Running the programme
 - On the FIRST run on the host machine, the program prints a code and the microsoft.com/devicelogin link; sign in once, and later runs are silent
@@ -148,7 +145,8 @@ On success, the agent will read back all the active events on the date of intere
 4. Use remote access only on the SAME HOME NETWORK, NEVER port-forward 22. Use Tailscale as safe method
 5. token_cache.json gives access to the user's calendar. It's excluded by .gitignore; never share or commit it.
 6. Always ensure that personal information (e.g. client ID) are stored in .env and that .env is excluded using .gitignore
+7. If adding any other dependencies, user can run `uv add <package>`, NEVER use pip install as it bypasses the .toml and .lock files and on next sync will not appear
 
 ## Ending the Session
-Should user want to end the session, simply type "stop" and enter
-If on a remote machine type "exit" and enter as well
+- Should user want to end the session, simply type "stop" and enter
+- If on a remote machine type "exit" and enter as well
