@@ -1,7 +1,7 @@
 # Year 1 Winter Agent Project
 
 ## Agent and System Specifications
-This agent has the tools to both read and write directly from and to the user's outlook calendar
+This agent has the tools to both read and write directly from and to the user's outlook calendar.
 
 This agent has been tested on an NVIDIA RTX 3070.
 
@@ -19,6 +19,7 @@ Ensure HOST system has the following:
         - run `Start-Service sshd`
         - run `Set-Service -Name sshd -StartupType Automatic`
         - Check for firewall rules by running `Get-NetFirewallRule -Name *OpenSSH-Server*` and ensure that the rule Enabled is listed as True
+5. Git
 
 Ensure REMOTE system has the following:
 1. OpenSSH Client (built into macOS and Windows 10/11)
@@ -45,7 +46,7 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
     - restart the terminal after this step else setup will fail
 3. Provide the agent your client ID (from the app registration step above): 
     - run `Copy-Item .env.example .env`
-    - input the required values (graph-client-id)
+    - input the required values (GRAPH_CLIENT_ID)
 4. If planning to run the agent on HOST machine:
     - run `uv run main.py`
 
@@ -111,6 +112,42 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
         2. run `cd <path-where-code-is-saved-on-the-desktop>`
         3. run `uv run main.py`
 
+*If user plans to connect via Tailscale follow the instructions for setting up below (Recommended)*
+## Guide for *REMOTE* use via Tailscale
+1. Install Tailscale on both *HOST* and *REMOTE* machines:
+    - Go to tailscale.com/download and download for respective operating systems
+2. Sign in to Tailscale on *HOST* and *REMOTE* machines
+    - Choose an account with 2FA for better security
+    - Sign in to the *SAME* account on all devices
+    - Before proceeding past Step 2: 
+        1. Check that devices to be used appear on the admin console (login.tailscale.com)
+        2. Note the desktop address under the "addresses" column (100.x.x.x) - this will be used for SSH login later on
+3. Disable key expiry for the *HOST*:
+    - Admin console → Machines → the desktop's ... menu → Disable key expiry
+4. Turn on "Run unattended" on the *HOST*:
+    - tray icon → Settings or Preferences
+5. Test the setup:
+    - On your home network:
+        - run `ssh <user-login-name-here>@<desktop-Tailscale-IP>` 
+        - user-login-name is the same as that from Step 2 on *HOST* machine under the guide for remote use above
+        - exit the desktop's prompt by typing `exit` and enter
+    - On your mobile hotspot (this simulates use away from home):
+        - run `ssh <user-login-name-here>@<desktop-Tailscale-IP>` 
+        - If successful, user should be able to access desktop's prompt similar to how it did when on the home network
+6. Running the agent:
+    - run `ssh <user-login-name-here>@<desktop-Tailscale-IP>`
+    - run `cd <path-where-code-is-saved-on-the-desktop>`
+    - run `uv run main.py`
+7. EXTRA SECURITY (*look into this section only when Step 5 is done successfully*):
+    On *HOST* administrator PowerShell:
+    - Should user want to limit access to just the tailscale IP, run `Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress 100.64.0.0/10`
+    - To undo this:
+        - run `Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress Any`
+    Test on *REMOTE* machine terminal: 
+    - run `ssh <user-login-name-here>@<desktop-IP>`
+        - First with the desktop's Tailscale IP (100.x.x.x) - this should proceed as intended
+        - Second with the desktop's IPv4 address - this should timeout if the access has been restricted
+
 ## Running the programme
 - On the FIRST run on the host machine, the program prints a code and the microsoft.com/devicelogin link; sign in once, and later runs are silent
 - Ensure ollama is running on HOST machine before use
@@ -142,7 +179,7 @@ On success, the agent will read back all the active events on the date of intere
 1. The Agent may assume and invent details the user did not give (e.g. start time), user should check the details before providing any confirmation
 2. While the agent is able to understand relative dates, there is associated unreliability so do double check before adding events
 3. Use of exact dates is more reliable than relative ones like "next Monday"
-4. Use remote access only on the SAME HOME NETWORK, NEVER port-forward 22. Use Tailscale as safe method
+4. Use remote access only on same home network or via Tailscale. NEVER port-forward port 22.
 5. token_cache.json gives access to the user's calendar. It's excluded by .gitignore; never share or commit it.
 6. Always ensure that personal information (e.g. client ID) are stored in .env and that .env is excluded using .gitignore
 7. If adding any other dependencies, user can run `uv add <package>`, NEVER use pip install as it bypasses the .toml and .lock files and on next sync will not appear
