@@ -4,14 +4,33 @@ from datetime import datetime
 
 def fetch_ics_events(start_date, end_date):
     token = get_token()
+
     headers = {"Authorization": f"Bearer {token}", "Prefer": 'outlook.timezone="Singapore Standard Time"'}
-    response = requests.get("https://graph.microsoft.com/v1.0/me/calendarView", params={"startDateTime": start_date, "endDateTime": end_date}, headers=headers)
-    found = []
-    if response.status_code != 200:
-        return None
-    cal = response.json()
+    next_url = "https://graph.microsoft.com/v1.0/me/calendarView"
+    query = {"startDateTime": start_date, "endDateTime": end_date, "$top": 100}
+    events = []
+    while next_url:
+        response = requests.get(next_url, params=query, headers=headers)
+
+        if response.status_code != 200:
+            try:
+                error = response.json()["error"]
+                error_message = error["message"]
+                error_code = error["code"]
+            except (ValueError, KeyError):
+                error_message = response.text
+                error_code = "unknown"
+            print(f"Status {response.status_code}, Graph API Error: {error_message} (Code: {error_code}). Unable to confirm events from {start_date} to {end_date}.")
+            return None
+        
+        data = response.json()
+        events.extend(data.get("value", []))
+        next_url = data.get("@odata.nextLink")
+        query = None  # Clear query for subsequent pages
     
-    for event in cal["value"]:
+    found = []
+    
+    for event in events:
         start = event["start"]["dateTime"]
         if event["isAllDay"]:
             time_str = "All day"
@@ -78,25 +97,17 @@ def add_event(title, event_date, start, end, venue=None):
 def get_events(query_date):
     target = datetime.strptime(query_date, "%d/%m/%Y").date()
 
-    token = get_token()
-    headers = {"Authorization": f"Bearer {token}", "Prefer": 'outlook.timezone="Singapore Standard Time"'}
-    response = requests.get("https://graph.microsoft.com/v1.0/me/calendarView", params={"startDateTime": f"{target}T00:00:00+08:00", "endDateTime": f"{target}T23:59:59+08:00"}, headers=headers)
-    if response.status_code != 200:
-        return f"Error fetching events: {response.text}"
-    cal = response.json()  # Assuming the response is in JSON format
+    start_date = target.strftime("%Y-%m-%dT00:00:00+08:00")
+    end_date = target.strftime("%Y-%m-%dT23:59:59+08:00")
 
-    found = []
-
-    for event in cal["value"]:
-        start = event["start"]["dateTime"]
-        if event["isAllDay"]:
-            time_str = "All day"
-        else:
-            time_str = start[11:16]  # Extract HH:MM from the datetime string
-        found.append(f"{event['subject']} at {time_str}")
-    if len(found) == 0:
-        return f"No events found for {query_date}."
-    return "\n".join(found)
+    found = fetch_ics_events(start_date, end_date)
+    if found is None:
+        return None  # Error message already printed in fetch_ics_events
+    elif len(found) == 0:
+        return f"No events found on {query_date}."
+    else:
+        return f"Events on {query_date}: " + ", ".join(found)
+    
 
 
 tools = [

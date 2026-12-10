@@ -45,7 +45,11 @@ while True:
             reply_message = None
             break
         if response.status_code != 200:
-            print(f"Error: Ollama API returned status code {response.json()['error']}. Please check the provided URL and your network connection.")
+            try:
+                error_message = response.json()['error']
+            except (ValueError, KeyError):
+                error_message = response.text
+            print(f"Error: Ollama API returned status code {response.status_code}, with message: {error_message}.")
             reply_message = None
             break
         data = response.json()

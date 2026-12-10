@@ -23,9 +23,16 @@ def check_ollama(url):
     except requests.exceptions.RequestException:
        print(f"Error connecting to Ollama API at {tags_url}. Please check the provided URL and your network connection.")
        return False
+    
     if response.status_code != 200:
-        print(f"Error: Ollama API returned status code {response.json()['error']}. Please check the provided URL and your network connection.")
+        try:
+            error_message = response.json()['error']
+        except (ValueError, KeyError):
+            error_message = response.text
+
+        print(f"Error: Ollama API returned with status code: {response.status_code}, with message: {error_message}.")
         return False
+    
     models_list = response.json().get("models", [])
     if MODEL not in [model["name"] for model in models_list]:
         print(f"Error: Model {MODEL} not found in Ollama API. Please check the model name and that Ollama has been installed.")
