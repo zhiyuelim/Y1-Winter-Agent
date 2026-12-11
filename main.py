@@ -2,6 +2,7 @@ import requests
 import os
 import dotenv
 import sys
+import json
 from datetime import date
 from datetime import datetime
 
@@ -52,8 +53,13 @@ while True:
             print(f"Error: Ollama API returned status code {response.status_code}, with message: {error_message}.")
             reply_message = None
             break
-        data = response.json()
-        reply_message = data["message"]
+
+        try: 
+            reply_message = response.json()["message"]
+        except (ValueError, KeyError):
+            print(f"Error: Unexpected response format from Ollama API. Following is the raw response text: {response.text[:200]}")
+            reply_message = None
+            break
         messages.append(reply_message)
 
         # --- No tool calls means this is the final answer ---
@@ -64,11 +70,19 @@ while True:
         for call in reply_message["tool_calls"]:
             name = call["function"]["name"]
             args = call["function"]["arguments"]
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except ValueError:
+                    result = f"Error: Invalid JSON arguments for tool '{name}': {args}"
+                    messages.append({"role": "tool", "tool_name": name, "content": result}) 
+                    print(result + " (skipping tool call)")   
+                    continue
+    
             print("[tool called]", name, args)
-
             result = run_tool(name, args)
-
             messages.append({"role": "tool", "tool_name": name, "content": str(result)})
+
     if reply_message is not None:
         if "tool_calls" in reply_message:
             print("[stopped: hit the step limit]")

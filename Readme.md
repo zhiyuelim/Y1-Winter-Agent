@@ -67,7 +67,7 @@ Ensure Microsoft app registration is done before proceeding with setting up the 
         - run `icacls.exe "C:\ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"` 
         - This locks the permissions, else SSH will ignore the file 
     3. run `Get-Content "C:\ProgramData\ssh\administrators_authorized_keys"` and ensure that the public key from the remote machine is printed once
-    4. Before proceeding from this point, run `ssh <user-login-name-here>@<desktop-IP>` and ensure that there is no password required other than any keyphrase set earlier on
+    4. Before proceeding from this point, run `ssh <user-login-name-here>@<desktop-IP>` on *REMOTE machine* and ensure that there is no password required other than any keyphrase set earlier on
     5. run `notepad C:\ProgramData\ssh\sshd_config`
     6. Find #PasswordAuthentication yes and change it to PasswordAuthentication no
         - Save using Ctrl+S and close the Notepad

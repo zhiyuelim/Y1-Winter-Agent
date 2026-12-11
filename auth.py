@@ -22,6 +22,8 @@ def get_token():
 
     if not result:
         flow = app.initiate_device_flow(scopes=SCOPES)
+        if "user_code" not in flow:
+            raise Exception(f"Failed to create device flow. Error: {flow.get('error')}, Description: {flow.get('error_description')}.")
         print(flow["message"])
         result = app.acquire_token_by_device_flow(flow)
 
