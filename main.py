@@ -22,35 +22,37 @@ messages = [
     {"role": "system", "content": "You are a helpful assistant that can manage a calendar. You can add events to the calendar using the 'add_event' tool. Today is " + day + ", " + today + ". You can check from the Outlook calendar if there are any events on that day using the 'get_events' tool."}
 ]
 
-# Early check to shield against misconfigurations and connectivity issues
-if not run_checks(url):
-    sys.exit(1)
-
 try:
+    # Early check to shield against misconfigurations and connectivity issues
+    if not run_checks(url):
+        sys.exit(1)
     while True: 
-        user_input = input("User: ").strip()
+        user_input = input("User: ").strip() # Get user input
 
-        if user_input.lower() == "stop":
+        if user_input.lower() == "stop": # Stopping the session if the user types "stop"
             break
 
-        messages.append({"role": "user", "content": user_input})
-        reply_message = None
+        messages.append({"role": "user", "content": user_input}) # Append the user input to conversation history
 
-        for step in range(10):  # Limit the number of steps to prevent infinite loops
+        reply_message = None # Set up a variable to hold the reply message from the model
+
+        for step in range(10):  # Set a cap on tool rounds per message
             body = {
                 "model": MODEL,
                 "messages": messages,
                 "tools": tools,
                 "stream": False
             }
-            try: 
+
+            try: # Shield against connection failures
                 response = requests.post(url, json=body, timeout = (5, 120))    
             except requests.exceptions.RequestException:
                 print(f"Error connecting to Ollama API at {url}. Please check the provided URL and your network connection.")
                 reply_message = None
                 break
-            if response.status_code != 200:
-                try:
+
+            if response.status_code != 200: # If status_code is not normal / expected
+                try: # Shield against missing 'error' key, non-json response
                     error_message = response.json()['error']
                 except (ValueError, KeyError, TypeError):
                     error_message = response.text
@@ -58,21 +60,29 @@ try:
                 reply_message = None
                 break
 
-            try: 
+            try: # Shield against missing 'message' key, non-json response
                 reply_message = response.json()["message"]
             except (ValueError, KeyError, TypeError):
                 print(f"Error: Unexpected response format from Ollama API. Following is the raw response text: {response.text[:200]}")
                 reply_message = None
                 break
-            messages.append(reply_message)
 
-            # --- No tool calls means this is the final answer ---
-            if "tool_calls" not in reply_message:
+            if not isinstance(reply_message, dict): # If reply is not a dictionary
+                print(f"Error: Unexpected message format from Ollama API. Expected a dictionary but got: {str(reply_message)[:200]}.")
+                reply_message = None
                 break
 
-            # --- Otherwise, run every tool the model asked for ---
-            for call in reply_message["tool_calls"]:
-                try:
+            messages.append(reply_message)
+           
+            calls = reply_message.get("tool_calls", [])
+            
+            if not isinstance(calls, list) or not calls: # Covers empty lists and null
+                break  # Exit the loop if there are no tool calls
+
+            # Proceed to run tool_calls
+            for call in calls:
+                # Shields against missing keys, missing values and wrong data types
+                try: 
                     functions = call.get("function", {})
                     name = functions.get("name", None)
                     args = functions.get("arguments", {})
@@ -90,20 +100,21 @@ try:
                         messages.append({"role": "tool", "tool_name": name, "content": result}) 
                         print(result + " (skipping tool call)")   
                         continue
-        
+
+                
                 print("[tool called]", name, args)
                 result = run_tool(name, args)
                 messages.append({"role": "tool", "tool_name": name, "content": str(result)})
 
         if reply_message is not None:
-            if "tool_calls" in reply_message:
-                print("[stopped: hit the step limit]")
+            if reply_message.get("tool_calls"):
+                print("Step limit reached.")
             reply_content = reply_message.get("content", None)
             if reply_content:
-                print("Agent: " + reply_message["content"])
+                print("Agent: " + reply_content)
             else:
                 print("Agent: [No content in the model's response]")
-                
+
 except (KeyboardInterrupt, EOFError):
     print("\nExiting...")
     sys.exit(0)
