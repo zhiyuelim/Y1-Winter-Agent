@@ -3,24 +3,20 @@ import os
 import dotenv
 import sys
 import json
-from datetime import date
-from datetime import datetime
 
 dotenv.load_dotenv()
 
 from checks import run_checks, MODEL
 from tools_graph import run_tool, tools
+from rebuild import message_build
 
 
 local_url = "http://localhost:11434/api/chat"
 url = os.environ.get("QWEN_API_URL", local_url)
-day = date.today().strftime("%A")
-now = datetime.now().strftime("%H:%M:%S")
-today = date.today().strftime("%d/%m/%Y" + " " + now)
+MAX_TURNS = 8
 
-messages = [
-    {"role": "system", "content": "You are a helpful assistant that can manage a calendar. You can add events to the calendar using the 'add_event' tool. Today is " + day + ", " + today + ". You can check from the Outlook calendar if there are any events on that day using the 'get_events' tool."}
-]
+messages = [message_build()]
+    
 
 try:
     # Early check to shield against misconfigurations and connectivity issues
@@ -32,8 +28,19 @@ try:
         if user_input.lower() == "stop": # Stopping the session if the user types "stop"
             break
 
-        messages.append({"role": "user", "content": user_input}) # Append the user input to conversation history
+        # Message history management
+        user_positions = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+        if len(user_positions) > MAX_TURNS:
+            to_cut = len(user_positions) - MAX_TURNS
+            cut = user_positions[to_cut]
+            del messages[1:cut]
 
+        turn_start = len(messages) # Marker for where messages start at
+        messages.append({"role": "user", "content": user_input}) # Append the user input to conversation history
+   
+
+        messages[0] = message_build()
+       
         reply_message = None # Set up a variable to hold the reply message from the model
 
         for step in range(10):  # Set a cap on tool rounds per message
@@ -49,6 +56,7 @@ try:
             except requests.exceptions.RequestException:
                 print(f"Error connecting to Ollama API at {url}. Please check the provided URL and your network connection.")
                 reply_message = None
+                del messages[turn_start:]
                 break
 
             if response.status_code != 200: # If status_code is not normal / expected
@@ -58,6 +66,7 @@ try:
                     error_message = response.text
                 print(f"Error: Ollama API returned status code {response.status_code}, with message: {error_message}.")
                 reply_message = None
+                del messages[turn_start:]
                 break
 
             try: # Shield against missing 'message' key, non-json response
@@ -65,18 +74,20 @@ try:
             except (ValueError, KeyError, TypeError):
                 print(f"Error: Unexpected response format from Ollama API. Following is the raw response text: {response.text[:200]}")
                 reply_message = None
+                del messages[turn_start:]
                 break
 
             if not isinstance(reply_message, dict): # If reply is not a dictionary
                 print(f"Error: Unexpected message format from Ollama API. Expected a dictionary but got: {str(reply_message)[:200]}.")
                 reply_message = None
+                del messages[turn_start:]
                 break
 
             messages.append(reply_message)
            
             calls = reply_message.get("tool_calls", [])
             
-            if not isinstance(calls, list) or not calls: # Covers empty lists and null
+            if not isinstance(calls, list) or not calls: # Covers the type that calls is as well as empty lists and null
                 break  # Exit the loop if there are no tool calls
 
             # Proceed to run tool_calls
@@ -105,13 +116,12 @@ try:
                 print("[tool called]", name, args)
                 result = run_tool(name, args)
                 messages.append({"role": "tool", "tool_name": name, "content": str(result)})
-
+        else:
+            print("Step limit reached.")
         if reply_message is not None:
-            if reply_message.get("tool_calls"):
-                print("Step limit reached.")
             reply_content = reply_message.get("content", None)
             if reply_content:
-                print("Agent: " + reply_content)
+                print(f"Agent: {reply_content}")
             else:
                 print("Agent: [No content in the model's response]")
 

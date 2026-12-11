@@ -1,17 +1,23 @@
 import msal
 import os
+from pathlib import Path
 
 
 SCOPES = ["Calendars.ReadWrite"]
 AUTHORITY = "https://login.microsoftonline.com/consumers"
-CACHE_FILE = "token_cache.json"
+CACHE_FILE = Path(__file__).parent/"token_cache.json"
 
 def get_token():
     CLIENT_ID = os.environ["GRAPH_CLIENT_ID"]
     cache = msal.SerializableTokenCache()
     if os.path.exists(CACHE_FILE):
-        with open(CACHE_FILE, "r") as f:
-            cache.deserialize(f.read())
+        
+        try:
+            with open(CACHE_FILE, "r") as f:
+                cache.deserialize(f.read())
+        except (ValueError, OSError):
+            cache = msal.SerializableTokenCache()
+            print("Saved sign-in was unreadable; you'll need to sign in again")
 
     app = msal.PublicClientApplication(CLIENT_ID, authority=AUTHORITY, token_cache=cache)
 
@@ -23,7 +29,10 @@ def get_token():
     if not result:
         flow = app.initiate_device_flow(scopes=SCOPES)
         if "user_code" not in flow:
-            raise Exception(f"Failed to create device flow. Error: {flow.get('error')}, Description: {flow.get('error_description')}.")
+            error = flow.get('error') or "unknown"
+            description = flow.get('error_description') or "unknown"
+    
+            raise RuntimeError(f"Failed to create device flow. Error: {error}, Description: {description}.")
         print(flow["message"])
         result = app.acquire_token_by_device_flow(flow)
 
@@ -32,5 +41,6 @@ def get_token():
             f.write(cache.serialize())
 
     if "access_token" not in result:
-        raise Exception(result.get("error_description"))
+        description = result.get("error_description") or "Unknown Error"
+        raise RuntimeError(description)
     return result["access_token"]
