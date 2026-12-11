@@ -10,20 +10,27 @@ def fetch_ics_events(start_date, end_date):
     query = {"startDateTime": start_date, "endDateTime": end_date, "$top": 100}
     events = []
     while next_url:
-        response = requests.get(next_url, params=query, headers=headers)
+        try:
+            response = requests.get(next_url, params=query, headers=headers, timeout = (5, 120))
+        except requests.exceptions.RequestException:
+            print(f"Error connecting to Microsoft Graph API at {next_url}. Please check your network connection.")
+            return None
 
         if response.status_code != 200:
             try:
                 error = response.json()["error"]
                 error_message = error["message"]
                 error_code = error["code"]
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError):
                 error_message = response.text
                 error_code = "unknown"
             print(f"Status {response.status_code}, Graph API Error: {error_message} (Code: {error_code}). Unable to confirm events from {start_date} to {end_date}.")
             return None
-        
-        data = response.json()
+        try: 
+            data = response.json()
+        except (ValueError):
+            print(f"Error: Unexpected response format from Microsoft Graph API. Following is the raw response text: {response.text[:200]}")
+            return None
         events.extend(data.get("value", []))
         next_url = data.get("@odata.nextLink")
         query = None  # Clear query for subsequent pages
@@ -78,20 +85,32 @@ def add_event(title, event_date, start, end, venue=None):
 
     # 4. Double check before actual write
     print(f"Check the following\nAdding event: {event_data}")
-    answer = input("Proceed? (y/n): ").strip().lower()
-    if answer not in ["y", "n"]:
-        return "Invalid input. Event creation cancelled." 
-    elif answer == "n":
-        return "Event creation cancelled."
-    else: 
-        # 5. Send the event to Microsoft Graph
-        token = get_token()
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-        response = requests.post("https://graph.microsoft.com/v1.0/me/events", json=event_data, headers=headers)
-        if response.status_code == 201:
-            return f"Event '{title}' created successfully on {event_date} from {start} to {end}."
-        else:
-            return f"Error creating event: {response.text}"
+    while (True):
+        answer = input("Proceed? (y/n): ").strip().lower()
+        if answer not in ["y", "n"]:
+            print("Invalid input. Please enter 'y' or 'n'.")
+            continue
+        elif answer == "n":
+            return "User has declined to add event. Event creation has been cancelled."
+        else: 
+            break
+    # 5. Send the event to Microsoft Graph
+    token = get_token()
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    try:
+        response = requests.post("https://graph.microsoft.com/v1.0/me/events", json=event_data, headers=headers, timeout = (5, 120))
+    except requests.exceptions.RequestException:
+        return f"Error connecting to Microsoft Graph API. Please check your network connection."
+    
+    if response.status_code == 201:
+        return f"Event '{title}' created successfully on {event_date} from {start} to {end}."
+    else:
+        try:
+            error_message = response.json().get("error", {}).get("message", "Unknown error")
+        except (ValueError, KeyError, AttributeError):
+            error_message = response.text
+        return f"Error creating event: {error_message}."
 
 
 def get_events(query_date):
@@ -102,7 +121,7 @@ def get_events(query_date):
 
     found = fetch_ics_events(start_date, end_date)
     if found is None:
-        return None  # Error message already printed in fetch_ics_events
+        return "Error: could not fetch events from Outlook. Tell the user the calendar couldn't be checked."  # Error message returned to Agent
     elif len(found) == 0:
         return f"No events found on {query_date}."
     else:
