@@ -37,8 +37,11 @@ def get_token():
         result = app.acquire_token_by_device_flow(flow)
 
     if cache.has_state_changed:
-        with open(CACHE_FILE, "w") as f:
-            f.write(cache.serialize())
+        try:
+            with open(CACHE_FILE, "w") as f:
+                f.write(cache.serialize())
+        except (ValueError, OSError):
+            print("Couldn't save sign-in; you may need to sign in again next time")
 
     if "access_token" not in result:
         description = result.get("error_description") or "Unknown Error"

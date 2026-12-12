@@ -56,7 +56,6 @@ try:
             except requests.exceptions.RequestException:
                 print(f"Error connecting to Ollama API at {url}. Please check the provided URL and your network connection.")
                 reply_message = None
-                del messages[turn_start:]
                 break
 
             if response.status_code != 200: # If status_code is not normal / expected
@@ -66,7 +65,6 @@ try:
                     error_message = response.text
                 print(f"Error: Ollama API returned status code {response.status_code}, with message: {error_message}.")
                 reply_message = None
-                del messages[turn_start:]
                 break
 
             try: # Shield against missing 'message' key, non-json response
@@ -74,13 +72,11 @@ try:
             except (ValueError, KeyError, TypeError):
                 print(f"Error: Unexpected response format from Ollama API. Following is the raw response text: {response.text[:200]}")
                 reply_message = None
-                del messages[turn_start:]
                 break
 
             if not isinstance(reply_message, dict): # If reply is not a dictionary
                 print(f"Error: Unexpected message format from Ollama API. Expected a dictionary but got: {str(reply_message)[:200]}.")
                 reply_message = None
-                del messages[turn_start:]
                 break
 
             messages.append(reply_message)
@@ -118,7 +114,13 @@ try:
                 messages.append({"role": "tool", "tool_name": name, "content": str(result)})
         else:
             print("Step limit reached.")
-        if reply_message is not None:
+
+        if reply_message is None:
+            if step == 0:
+                del messages[turn_start:]
+            else:
+                print("Tools ran and any actions shown above went through, model did not respond...")
+        else:
             reply_content = reply_message.get("content", None)
             if reply_content:
                 print(f"Agent: {reply_content}")
